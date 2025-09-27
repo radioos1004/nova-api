@@ -1,0 +1,58 @@
+package com.nova.db.config;
+
+
+import org.apache.ibatis.session.ExecutorType;
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.mybatis.spring.SqlSessionFactoryBean;
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.jdbc.DataSourceBuilder;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+
+import javax.sql.DataSource;
+
+// Secondary DB 설정
+@Configuration
+@MapperScan(basePackages = "com.nova.domain", sqlSessionFactoryRef = "secondarySqlSessionFactory")
+public class SecondaryDatabaseConfig {
+
+    @Bean(name = "secondaryDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.secondary")
+    public DataSource secondaryDataSource() {
+        return DataSourceBuilder.create().build();
+    }
+
+    @Bean(name = "secondarySqlSessionFactory")
+    public SqlSessionFactory secondarySqlSessionFactory(@Qualifier("secondaryDataSource") DataSource dataSource) throws Exception {
+        SqlSessionFactoryBean sessionFactory = new SqlSessionFactoryBean();
+        sessionFactory.setDataSource(dataSource);
+        sessionFactory.setMapperLocations(
+                        new PathMatchingResourcePatternResolver()
+                                        .getResources("classpath:mapper/**/*.xml")
+        );
+
+        org.apache.ibatis.session.Configuration configuration = new org.apache.ibatis.session.Configuration();
+        configuration.setCacheEnabled(true); // 2nd level cache 활성화
+        configuration.setLazyLoadingEnabled(true); // 지연 로딩
+        configuration.setAggressiveLazyLoading(false);
+        configuration.setMultipleResultSetsEnabled(true);
+        configuration.setUseColumnLabel(true);
+        configuration.setUseGeneratedKeys(false);
+        configuration.setDefaultExecutorType(ExecutorType.SIMPLE);
+        configuration.setDefaultStatementTimeout(25); // 25초 타임아웃
+        configuration.setMapUnderscoreToCamelCase(true); // 매우 유용!
+
+        // 보안 설정 - SQL Injection 방지를 위한 설정
+        configuration.setSafeRowBoundsEnabled(true);
+        configuration.setSafeResultHandlerEnabled(true);
+
+        sessionFactory.setConfiguration(configuration);
+
+        sessionFactory.setConfiguration(configuration);
+
+        return sessionFactory.getObject();
+    }
+}

@@ -1,0 +1,151 @@
+package com.nova.db.config;
+
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.mybatis.spring.SqlSessionFactoryBean;
+import org.mybatis.spring.SqlSessionTemplate;
+// import org.mybatis.spring.annotation.MapperScan; // 이 import 문도 필요 없으므로 제거
+import org.mybatis.spring.annotation.MapperScan;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter; // 새로 추가
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration; // 실제 사용하는 DataSource 자동 설정 클래스 (예: HikariDataSourceAutoConfiguration)
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.util.StringUtils;
+
+import javax.sql.DataSource; //<-- 3.0 이상에서는 jakarta로 변경
+//import jakarta.sql.DataSource;
+import java.util.Arrays;
+import java.util.stream.Stream;
+
+/**
+ * NovaDb 자동 구성 클래스.
+ * Spring Boot 애플리케이션에서 NovaDb 모듈을 자동으로 설정합니다.
+ * SqlSessionFactory, SqlSessionTemplate, PlatformTransactionManager 빈을 정의합니다.
+ */
+@Configuration
+@ConditionalOnClass(SqlSessionFactory.class)
+@EnableConfigurationProperties(NovaDbProperties.class)
+@ConditionalOnProperty(prefix = "nova.db", name = "enabled", havingValue = "true", matchIfMissing = true)
+@AutoConfigureAfter(DataSourceAutoConfiguration.class) // DataSourceAutoConfiguration이 먼저 실행되도록 순서 지정 (매우 중요)
+@ConditionalOnBean(DataSource.class)
+public class NovaDbAutoConfiguration {
+    private static final Logger logger = LoggerFactory.getLogger(NovaDbAutoConfiguration.class);
+
+    private final NovaDbProperties novaDbProperties;
+    private final DataSource dataSource; // DataSource를 직접 주입받는 방식으로 변경 (아래 주석 참고)
+
+
+    /**
+     * NovaDbAutoConfiguration 생성자.
+     * DataSource가 이미 컨텍스트에 존재할 때만 이 자동 설정이 활성화되도록
+     * @ConditionalOnBean(DataSource.class) 또는 @AutoConfigureAfter를 사용해야 합니다.
+     * ObjectProvider는 DataSource가 선택적일 때 사용하지만, 여기서는 필수적이므로 직접 주입이 더 명확합니다.
+     */
+    public NovaDbAutoConfiguration(
+                    NovaDbProperties novaDbProperties,
+                    DataSource dataSource) { // DataSource는 이제 ConditionalOnBean에 의해 존재가 보장됩니다.
+
+        this.novaDbProperties = novaDbProperties;
+        this.dataSource = dataSource;
+
+        System.out.println("안녕하세요::: NovaDbAutoConfiguration 생성자 호출됨");
+        logger.info("NovaDbAutoConfiguration initialized with properties: {}", novaDbProperties);
+        logger.debug("DataSource class: {}", dataSource.getClass().getName());
+    }
+
+    /**
+     * SqlSessionFactory 빈을 정의합니다.
+     * DataSource가 존재할 때만 생성됩니다.
+     */
+    @Bean
+    @ConditionalOnMissingBean // SqlSessionFactory 빈이 없을 때만 생성
+    // @ConditionalOnClass(DataSource.class) // 클래스 레벨에서 이미 처리됨, 또는 @ConditionalOnBean(DataSource.class)를 사용하는 것이 더 정확
+    public SqlSessionFactory sqlSessionFactory() throws Exception {
+        // DataSource는 생성자에서 이미 주입받았으므로 null 체크 불필요 (만약 null이면 생성자 자체가 호출 안됨)
+        // 만약 여전히 null일 가능성이 있다면 @ConditionalOnBean(DataSource.class)를 추가 고려
+
+        SqlSessionFactoryBean factoryBean = new SqlSessionFactoryBean();
+        factoryBean.setDataSource(dataSource);
+
+        // XML Mapper 파일 위치 설정 (novaDbProperties 사용)
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        Resource[] allMappers = Arrays.stream(novaDbProperties.getMapperLocations())
+                        .flatMap(location -> {
+                            try {
+                                return Arrays.stream(resolver.getResources(location));
+                            } catch (Exception e) {
+                                logger.error("Failed to load mapper location: {}", location, e);
+                                return Stream.empty();
+                            }
+                        })
+                        .toArray(Resource[]::new);
+
+        factoryBean.setMapperLocations(allMappers);
+        logger.info("Loaded {} mapper locations from properties: {}", allMappers.length, Arrays.toString(novaDbProperties.getMapperLocations()));
+
+        // Type Aliases 패키지 설정
+        if (StringUtils.hasText(novaDbProperties.getTypeAliasesPackage())) {
+            factoryBean.setTypeAliasesPackage(novaDbProperties.getTypeAliasesPackage());
+        } else {
+            // properties에 설정된 값이 없으면 기본값 사용 (NovaDbProperties에서 이미 처리됨)
+            factoryBean.setTypeAliasesPackage(novaDbProperties.getTypeAliasesPackage());
+        }
+
+        SqlSessionFactory sqlSessionFactory = factoryBean.getObject();
+        logger.info("SqlSessionFactory created successfully");
+        return sqlSessionFactory;
+    }
+
+    /**
+     * SqlSessionTemplate 빈을 정의합니다.
+     * SqlSessionFactory가 존재할 때만 생성됩니다.
+     */
+    @Bean
+    @ConditionalOnMissingBean // SqlSessionTemplate 빈이 없을 때만 생성
+    public SqlSessionTemplate sqlSessionTemplate(SqlSessionFactory sqlSessionFactory) {
+        logger.info("Creating SqlSessionTemplate");
+        return new SqlSessionTemplate(sqlSessionFactory);
+    }
+
+    /**
+     * PlatformTransactionManager 빈을 정의합니다.
+     * DataSource가 존재할 때만 생성됩니다.
+     */
+    @Bean
+    @ConditionalOnMissingBean // PlatformTransactionManager 빈이 없을 때만 생성
+    // @ConditionalOnClass(DataSource.class) // 클래스 레벨에서 이미 처리됨
+    public PlatformTransactionManager transactionManager() {
+        // DataSource는 생성자에서 이미 주입받았으므로 null 체크 불필요
+        logger.info("Creating DataSourceTransactionManager");
+        return new DataSourceTransactionManager(dataSource);
+    }
+
+    // DataSource 빈을 여기서 직접 생성하지 않습니다.
+    // 외부에서 DataSource가 이미 제공된다고 가정하고, 그 DataSource를 사용합니다.
+    // 만약 자체 DataSource를 정의해야 한다면, 이 메서드를 적절히 구현해야 합니다.
+    // 현재 구조에서는 DataSourceAutoConfiguration이 DataSource를 제공할 것으로 예상합니다.
+    /*
+    @Bean
+    @ConditionalOnMissingBean
+    public DataSource dataSource() {
+        if (dataSource != null) {
+            logger.info("DataSource is available: {}", dataSource.getClass().getName());
+            return dataSource;
+        } else {
+            logger.warn("DataSource is not available - creating dummy bean");
+            return null; // 또는 예외 발생
+        }
+    }
+    */
+}

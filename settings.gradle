@@ -1,0 +1,11 @@
+include 'build-common'
+include 'nova-db'
+include 'nova-domain'
+include 'nova-core-api'
+
+// 명시적인 projectDir 설정 추가
+project(':nova-db').projectDir = file('modules/core/nova-db')
+project(':nova-domain').projectDir = file('modules/domain/nova-domain')
+project(':nova-core-api').projectDir = file('modules/msa/nova-core-api')
+
+

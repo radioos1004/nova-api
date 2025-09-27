@@ -1,0 +1,6 @@
+# src/main/resources/META-INF/spring.factories
+org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
+com.nova.db.config.DatabaseConfig
+
+# com.nova.db.config.NovaDbAutoConfiguration,\
+# com.nova.db.config.NovaDbMapperConfiguration

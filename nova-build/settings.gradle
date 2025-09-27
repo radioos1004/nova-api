@@ -1,0 +1,13 @@
+rootProject.name = 'nova-build'
+
+file('../modules/msa').eachDir { dir ->
+    println("${dir.name}:${dir}")
+    include(":${dir.name}")
+    project(":${dir.name}").projectDir = dir
+}
+
+include 'modules:core:nova-db'
+include 'modules:domain:nova-domain' // nova-domain도 core 아래에 있다고 가정합니다. (만약 다른 곳이라면 수정)
+
+
+

@@ -1,0 +1,58 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '3.2.1'
+	id 'io.spring.dependency-management' version '1.1.4'
+}
+
+group = 'com.nova'
+version = '0.0.1-SNAPSHOT'
+description = 'nova-core-api'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	//implementation 'org.springframework.boot:spring-boot-starter-web'
+	// Spring Boot Web (Tomcat 제외)
+	implementation('org.springframework.boot:spring-boot-starter-web') {
+		exclude group: 'org.springframework.boot', module: 'spring-boot-starter-tomcat'
+	}
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	implementation project(':nova-db')
+	implementation project(':nova-domain')
+	//implementation project(':modules:core:nova-db')
+	//implementation project(':modules:domain:nova-domain')
+	// --- MyBatis 연동을 위한 필수 라이브러리 추가 자동연결 ---
+	//implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.3'
+	//implementation 'org.mybatis:mybatis:3.5.13'
+	implementation 'org.mybatis:mybatis-spring:3.0.3'
+
+	// Spring Boot JDBC Starter: DataSource 자동 설정 및 트랜잭션 관리를 위해 필요합니다.
+	// 이 starter가 DataSource 빈을 생성하고, nova-db의 MyBatisConfig에서 이를 주입받아 사용합니다.
+	//implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+
+	// Undertow 추가
+	implementation 'org.springframework.boot:spring-boot-starter-undertow'
+
+	// 조건부 자동 구성에 필요한 의존성
+	implementation 'org.springframework.boot:spring-boot-autoconfigure'
+
+	implementation 'org.codehaus.janino:janino:3.1.9' // 사용 중인 Logback 버전에 따라 호환되는 최신 안정 버전으로 조정
+	// ---------------------------------------------
+	// Lombok 등
+	compileOnly 'org.projectlombok:lombok'
+	annotationProcessor 'org.projectlombok:lombok'
+
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}
